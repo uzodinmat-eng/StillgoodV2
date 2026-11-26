@@ -263,7 +263,7 @@ export function AuthModal({
           <button
             type="submit"
             disabled={isPending}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
           >
             <span>
               {isPending
@@ -281,7 +281,7 @@ export function AuthModal({
             type="button"
             onClick={handleForgotPassword}
             disabled={isPending}
-            className="w-full text-[11px] font-bold text-emerald-700 hover:text-emerald-900 disabled:opacity-60"
+            className="w-full text-[11px] font-bold text-emerald-700 hover:text-emerald-900 disabled:opacity-60 cursor-pointer"
           >
             Forgot password?
           </button>
