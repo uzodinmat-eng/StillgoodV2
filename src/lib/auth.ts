@@ -13,7 +13,7 @@ import {
   saveCustomer,
 } from "./db/customers";
 import { findOrdersForCustomer } from "./db/orders";
-import { isSupabaseAuthConfigured } from "./supabase/env";
+import { getSiteOrigin, isSupabaseAuthConfigured } from "./supabase/env";
 import { createServerSupabase } from "./supabase/server";
 
 function displayNameFromUser(user: User, fallback?: string): string {
@@ -137,6 +137,9 @@ export async function signUpWithEmail(data: {
     password: data.password,
     options: {
       data: { full_name: data.name?.trim() || "" },
+      // Confirmation emails must land on the live domain, never the Supabase
+      // default Site URL (which may point at an old deployment).
+      emailRedirectTo: `${getSiteOrigin()}/auth/callback?next=${encodeURIComponent("/account")}`,
     },
   });
 

@@ -13,3 +13,8 @@ export function getSupabasePublishableKey(): string | undefined {
 export function isSupabaseAuthConfigured(): boolean {
   return Boolean(getSupabaseUrl() && getSupabasePublishableKey());
 }
+
+/** Public origin of the deployed site, used for auth/payment redirect links. */
+export function getSiteOrigin(): string {
+  return process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") || "https://stillgood.ng";
+}

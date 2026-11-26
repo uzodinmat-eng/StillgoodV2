@@ -118,6 +118,30 @@ export function AuthModal({
     });
   };
 
+  const handleForgotPassword = () => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    const target = email.trim().toLowerCase();
+    if (!target || !target.includes("@")) {
+      setErrorMsg("Enter your email above first, then tap “Forgot password?” again.");
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const supabase = createBrowserSupabase();
+        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent("/reset-password")}`;
+        const { error } = await supabase.auth.resetPasswordForEmail(target, { redirectTo });
+        if (error) {
+          setErrorMsg(error.message);
+          return;
+        }
+        setInfoMsg(`Password reset link sent to ${target}. Open the email and follow the link to set a new password.`);
+      } catch (error) {
+        setErrorMsg(error instanceof Error ? error.message : "Could not send the reset email.");
+      }
+    });
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
       <div
@@ -144,7 +168,9 @@ export function AuthModal({
           </h3>
           <p className="text-xs text-slate-500 mt-1 leading-relaxed">
             {subtitle ||
-              "Email is the main login. Google is optional. Guest checkout still works if you skip this."}
+              (allowSignup
+                ? "Email is the main login. Google is optional. Guest checkout still works if you skip this."
+                : "Sign in with your email and password.")}
           </p>
         </div>
 
@@ -159,6 +185,7 @@ export function AuthModal({
           </div>
         )}
 
+        {allowSignup && (
         <button
           type="button"
           onClick={handleGoogle}
@@ -185,6 +212,7 @@ export function AuthModal({
           </svg>
           Continue with Google
         </button>
+        )}
 
         <div className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 ${allowSignup ? "" : "hidden"}`}>
           <span className="flex-1 h-px bg-slate-200" />
@@ -247,6 +275,17 @@ export function AuthModal({
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </form>
+
+        {mode === "signin" && (
+          <button
+            type="button"
+            onClick={handleForgotPassword}
+            disabled={isPending}
+            className="w-full text-[11px] font-bold text-emerald-700 hover:text-emerald-900 disabled:opacity-60"
+          >
+            Forgot password?
+          </button>
+        )}
 
         <button
           type="button"

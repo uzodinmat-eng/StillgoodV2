@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "./auth";
 import { normalizeNgPhone } from "./auth-utils";
 import { createServerSupabase } from "./supabase/server";
+import { getSiteOrigin } from "./supabase/env";
 import { findCustomerByAuthUserId, findCustomerByEmail, findCustomerByPhone, insertCustomer, saveCustomer } from "./db/customers";
 import { findStoreById, findStoreByOwnerId, insertStore, STORE_AREAS } from "./db/stores";
 import { validateStoreImage } from "./store-image";
@@ -108,6 +109,9 @@ export async function registerStoreAction(
           full_name: ownerName,
           business_name: businessName,
         },
+        // Confirmation emails must land on the live domain, never the Supabase
+        // default Site URL (which may point at an old deployment).
+        emailRedirectTo: `${getSiteOrigin()}/auth/callback?next=${encodeURIComponent("/store")}`,
       },
     });
     if (authError) {

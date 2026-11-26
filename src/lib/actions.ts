@@ -22,6 +22,7 @@ import { findOrderById, insertOrder } from "./db/orders";
 
 import { createOrderPayment, findOrderPayment, markPaystackPaymentSuccessful } from "./db/payments";
 import { verifyPaystackTransaction } from "./paystack";
+import { getSiteOrigin } from "./supabase/env";
 import { initializePaystackTransaction } from "./paystack";
 
 const CART_COOKIE_NAME = "stillgood_cart";
@@ -453,7 +454,7 @@ export async function createOrder(data: {
   }
 
   await createOrderPayment({ id: paymentId, orderId: order.id, amount: order.total, reference: paymentReference });
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || "https://stillgood-swart.vercel.app";
+  const origin = getSiteOrigin();
   let checkoutUrl: string;
   try {
     const payment = await initializePaystackTransaction({
