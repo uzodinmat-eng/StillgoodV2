@@ -72,6 +72,9 @@ export function StorePortalView({
   const [orderSubTab, setOrderSubTab] = useState<"active" | "history">("active");
   const [authOpen, setAuthOpen] = useState(!customer);
   const [isPending, startTransition] = useTransition();
+  const [visibleOrders, setVisibleOrders] = useState(orders);
+  const [visibleBalances, setVisibleBalances] = useState(balances);
+  const [visibleProducts, setVisibleProducts] = useState(products);
 
   // Listing Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -262,7 +265,7 @@ export function StorePortalView({
   // Orders segregation
   const orderForStoreStatus = (order: Order) =>
     order.fulfillments?.find((fulfillment) => fulfillment.storeId === store?.id)?.status || order.status;
-  const activeOrders = orders.filter((o) => {
+  const activeOrders = visibleOrders.filter((o) => {
     const status = orderForStoreStatus(o);
     return (
       status === "pending" ||
@@ -274,12 +277,12 @@ export function StorePortalView({
       status === "partially_fulfilled"
     );
   });
-  const previousOrders = orders.filter((o) => {
+  const previousOrders = visibleOrders.filter((o) => {
     const status = orderForStoreStatus(o);
     return status === "picked_up" || status === "cancelled";
   });
 
-  const filteredProducts = products.filter(
+  const filteredProducts = visibleProducts.filter(
     (p) =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.brand.toLowerCase().includes(searchQuery.toLowerCase())
@@ -386,7 +389,7 @@ export function StorePortalView({
               }`}
             >
               <Package className="w-4 h-4" />
-              <span>Inventory ({products.length})</span>
+              <span>Inventory ({visibleProducts.length})</span>
             </button>
 
             <button
@@ -399,7 +402,7 @@ export function StorePortalView({
               }`}
             >
               <Clock className="w-4 h-4" />
-              <span>Orders ({orders.length})</span>
+              <span>Orders ({visibleOrders.length})</span>
             </button>
 
             <button
@@ -512,12 +515,12 @@ export function StorePortalView({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="text-[10px] font-black uppercase tracking-wider text-amber-800">Confirmed balance</p>
-                <p className="mt-1 text-xl font-black text-amber-950">{formatNaira(balances.confirmed)}</p>
+                <p className="mt-1 text-xl font-black text-amber-950">{formatNaira(visibleBalances.confirmed)}</p>
                 <p className="mt-1 text-[11px] text-amber-800">Reversible until pickup PIN verification.</p>
               </div>
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
                 <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800">Available balance</p>
-                <p className="mt-1 text-xl font-black text-emerald-950">{formatNaira(balances.available)}</p>
+                <p className="mt-1 text-xl font-black text-emerald-950">{formatNaira(visibleBalances.available)}</p>
                 <p className="mt-1 text-[11px] text-emerald-800">Settled after verified pickup.</p>
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -871,10 +874,17 @@ export function StorePortalView({
                                             [order.id]: result.success
                                               ? available
                                                 ? "Item confirmed available."
-                                                : "Item marked unavailable; queued for admin manual refund."
+                                                : "Item marked unavailable; the buyer was credited in their Stillgood account."
                                               : result.error || "Could not update item.",
                                           }));
-                                          if (result.success) router.refresh();
+                                          if (result.success && result.order) {
+                                            setVisibleOrders((current) =>
+                                              current.map((currentOrder) =>
+                                                currentOrder.id === result.order?.id ? result.order : currentOrder
+                                              )
+                                            );
+                                            if (result.balances) setVisibleBalances(result.balances);
+                                          }
                                         })
                                       }
                                     />
@@ -917,7 +927,29 @@ export function StorePortalView({
                                       ? "Pickup verified. Stock decremented and order completed."
                                       : result.error || "Pickup verification failed.",
                                   }));
-                                  if (result.success) router.refresh();
+                                  if (result.success && result.order) {
+                                    setVisibleOrders((current) =>
+                                      current.map((currentOrder) =>
+                                        currentOrder.id === result.order?.id ? result.order : currentOrder
+                                      )
+                                    );
+                                    if (result.balances) setVisibleBalances(result.balances);
+                                    const pickedUp = new Map(
+                                      result.order.items
+                                        .filter((item) => item.fulfillmentStatus === "picked_up")
+                                        .map((item) => [item.productId, item.quantity])
+                                    );
+                                    if (pickedUp.size > 0) {
+                                      setVisibleProducts((current) =>
+                                        current.map((product) => {
+                                          const quantity = pickedUp.get(product.id);
+                                          return quantity
+                                            ? { ...product, stockQuantity: Math.max(0, product.stockQuantity - quantity) }
+                                            : product;
+                                        })
+                                      );
+                                    }
+                                  }
                                 });
                               }}
                               className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"

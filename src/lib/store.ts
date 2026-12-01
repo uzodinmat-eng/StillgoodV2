@@ -290,16 +290,14 @@ export async function updateProductAction(
 }
 
 
-export async function decideStoreOrderItemAction(input: { orderId: string; storeId: string; productId: string; available: boolean }): Promise<{ success: boolean; order?: Order; error?: string }> {
+export async function decideStoreOrderItemAction(input: { orderId: string; storeId: string; productId: string; available: boolean }): Promise<{ success: boolean; order?: Order; balances?: { confirmed: number; available: number }; error?: string }> {
   try {
     const { store } = await getAuthorizedStore(input.storeId);
     const order = await decideStoreOrderItem({ ...input, storeId: store.id });
     if (!order) return { success: false, error: "Order item could not be updated." };
-    revalidatePath("/store"); revalidatePath(`/order/${order.id}`);
-    // An unavailable decision moves money into the customer's wallet; the
-    // navbar wallet pill must reflect it without a manual page visit.
-    revalidatePath("/", "layout");
-    return { success: true, order };
+    revalidatePath("/store");
+    revalidatePath(`/order/${order.id}`);
+    return { success: true, order, balances: await getStoreBalances(store.id) };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : "Could not update item." };
   }
@@ -309,7 +307,7 @@ export async function completeStorePickupAction(input: {
   orderId: string;
   storeId: string;
   pickupCode: string;
-}): Promise<{ success: boolean; order?: Order; error?: string }> {
+}): Promise<{ success: boolean; order?: Order; balances?: { confirmed: number; available: number }; error?: string }> {
   try {
     const { store } = await getAuthorizedStore(input.storeId);
     if (store.status !== "approved") {
@@ -324,7 +322,7 @@ export async function completeStorePickupAction(input: {
     revalidatePath("/store");
     revalidatePath("/");
     revalidatePath(`/order/${order.id}`);
-    return { success: true, order };
+    return { success: true, order, balances: await getStoreBalances(store.id) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Pickup verification failed.";
     return { success: false, error: message.replace(/^.*ERROR:\s*/i, "") };

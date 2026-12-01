@@ -7,6 +7,7 @@ interface CustomerRow {
   phone: string | null;
   email: string;
   wallet_balance: number | string;
+  wallet_reserved_balance: number | string;
   bank_code?: string | null;
   bank_name?: string | null;
   bank_account_number?: string | null;
@@ -30,7 +31,7 @@ function mapCustomer(row: CustomerRow): Customer {
     name: row.name,
     phone: row.phone || "",
     email: row.email || "",
-    walletBalance: asInt(row.wallet_balance),
+    walletBalance: Math.max(0, asInt(row.wallet_balance) - asInt(row.wallet_reserved_balance)),
     bankCode: row.bank_code || undefined,
     bankName: row.bank_name || undefined,
     bankAccountNumber: row.bank_account_number || undefined,
@@ -44,7 +45,7 @@ function mapCustomer(row: CustomerRow): Customer {
   };
 }
 
-const CUSTOMER_COLUMNS = `id, name, phone, email, wallet_balance, bank_code, bank_name, bank_account_number, bank_account_name, bank_resolved_account_name, bank_verified, created_at, auth_user_id, role, store_id`;
+const CUSTOMER_COLUMNS = `id, name, phone, email, wallet_balance, wallet_reserved_balance, bank_code, bank_name, bank_account_number, bank_account_name, bank_resolved_account_name, bank_verified, created_at, auth_user_id, role, store_id`;
 
 export async function findCustomerById(id: string): Promise<Customer | null> {
   const row = await queryOne<CustomerRow>(
@@ -113,7 +114,20 @@ export async function insertCustomer(customer: Customer): Promise<Customer> {
 export async function saveCustomer(customer: Customer): Promise<Customer> {
   await execute(
     `update public.customers
-     set name = $2, email = $3, phone = $4, wallet_balance = $5, bank_code = $6, bank_name = $7, bank_account_number = $8, bank_account_name = $9, bank_resolved_account_name = $10, bank_verified = $11, auth_user_id = $12, role = $13, store_id = $14, updated_at = now()
+     set name = $2,
+         email = $3,
+         phone = $4,
+         wallet_balance = $5 + wallet_reserved_balance,
+         bank_code = $6,
+         bank_name = $7,
+         bank_account_number = $8,
+         bank_account_name = $9,
+         bank_resolved_account_name = $10,
+         bank_verified = $11,
+         auth_user_id = $12,
+         role = $13,
+         store_id = $14,
+         updated_at = now()
      where id = $1`,
     [
       customer.id,

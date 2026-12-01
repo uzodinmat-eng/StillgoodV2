@@ -62,7 +62,7 @@ export function CheckoutModal({
     nextAvailablePickupDate(consolidating)
   );
   const [pickupTimeSlot, setPickupTimeSlot] = useState("4:00 PM – 7:00 PM");
-  const [paymentMethod] = useState<PaymentMethod>("paystack");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("paystack");
   const [pickupMode, setPickupMode] = useState<PickupMode>("store");
 
   const availableSlots = useMemo(
@@ -79,6 +79,9 @@ export function CheckoutModal({
   const effectivePickupMode: PickupMode = consolidating ? "hub" : pickupMode;
   const pickupFee = calculatePickupFeeForMode(cartSummary.storesInvolved.length, effectivePickupMode);
   const payableTotal = Math.max(0, cartSummary.subtotal + pickupFee);
+  const walletBalance = sessionCustomer?.walletBalance ?? 0;
+  const walletCanBeUsed = walletBalance > 0 && payableTotal > 0;
+  const walletPaystackDue = Math.max(0, payableTotal - walletBalance);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -91,6 +94,7 @@ export function CheckoutModal({
       if (!consolidating && originStore) {
         setStoreId(originStore.id);
       }
+      setPaymentMethod("paystack");
 
       if (consolidating) {
         // Hub and batch are assigned automatically: ordered at least 30
@@ -487,15 +491,46 @@ export function CheckoutModal({
             <div className="grid grid-cols-1 gap-2.5">
               <button
                 type="button"
-                className="p-3 rounded-2xl border text-left bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20"
+                onClick={() => setPaymentMethod("paystack")}
+                className={`p-3 rounded-2xl border text-left cursor-pointer ${
+                  paymentMethod === "paystack"
+                    ? "bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20"
+                    : "bg-white border-slate-200 hover:border-emerald-300"
+                }`}
               >
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black text-slate-900">Pay with transfer</span>
                 </div>
                 <p className="text-[10px] text-slate-500 font-medium mt-0.5">
-                  Bank transfer only. If an item is unavailable, Paystack refunds the account that sent the transfer.
+                  Complete payment securely through Paystack.
                 </p>
               </button>
+              {walletBalance > 0 && (
+                <button
+                  type="button"
+                  disabled={!walletCanBeUsed}
+                  onClick={() => setPaymentMethod("wallet")}
+                  className={`p-3 rounded-2xl border text-left ${
+                    walletCanBeUsed
+                      ? "cursor-pointer"
+                      : "cursor-not-allowed opacity-60"
+                  } ${
+                    paymentMethod === "wallet"
+                      ? "bg-amber-50 border-amber-500 ring-2 ring-amber-500/20"
+                      : "bg-white border-slate-200 hover:border-amber-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900">Use Stillgood credit</span>
+                    <span className="text-xs font-black text-amber-800">{formatNaira(walletBalance)}</span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                    {walletPaystackDue > 0
+                      ? `Use ${formatNaira(walletBalance)} credit, then pay ${formatNaira(walletPaystackDue)} through Paystack.`
+                      : "Use your available credit for this order."}
+                  </p>
+                </button>
+              )}
             </div>
           </div>
 

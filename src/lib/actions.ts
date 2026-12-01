@@ -20,7 +20,14 @@ import { getSession, updateCustomerProfile } from "./auth";
 import { customerIsAdmin, normalizeNgPhone } from "./auth-utils";
 import { findOrderById, insertOrder } from "./db/orders";
 
-import { createOrderPayment, findOrderPayment, markPaystackPaymentSuccessful } from "./db/payments";
+import {
+  completeWalletOrderPayment,
+  createOrderPayment,
+  findOrderPayment,
+  markPaystackPaymentSuccessful,
+  releaseWalletOrderCredit,
+  reserveWalletOrderCredit,
+} from "./db/payments";
 import { verifyPaystackTransaction } from "./paystack";
 import { getSiteOrigin } from "./supabase/env";
 import { initializePaystackTransaction } from "./paystack";
@@ -370,8 +377,8 @@ export async function createOrder(data: {
     return { success: false, error: "Create an account or log in before placing an order." };
   }
 
-  if (data.paymentMethod !== "paystack") {
-    return { success: false, error: "Paystack is the only supported payment method." };
+  if (data.paymentMethod !== "paystack" && data.paymentMethod !== "wallet") {
+    return { success: false, error: "Choose a supported payment method." };
   }
 
   // Single-store store pickup is free; hub pickup keeps the base pickup fee.
@@ -443,7 +450,16 @@ export async function createOrder(data: {
   }
 
   const paymentId = `pay_${order.id}`;
-  const paymentReference = `sg_${order.id.toLowerCase()}_${Date.now()}`;
+  const useWallet = data.paymentMethod === "wallet";
+  const walletApplied = useWallet ? Math.min(session.walletBalance, order.total) : 0;
+  const paystackAmount = order.total - walletApplied;
+  if (useWallet && walletApplied <= 0) {
+    return { success: false, error: "You do not have any Stillgood credit to use." };
+  }
+  const paymentReference =
+    paystackAmount > 0
+      ? `sg_${order.id.toLowerCase()}_${Date.now()}`
+      : `wallet_${order.id.toLowerCase()}_${Date.now()}`;
 
   if (session) {
     await updateCustomerProfile(session.id, {
@@ -453,19 +469,69 @@ export async function createOrder(data: {
     });
   }
 
-  await createOrderPayment({ id: paymentId, orderId: order.id, amount: order.total, reference: paymentReference });
   const origin = getSiteOrigin();
+
+  await createOrderPayment({
+    id: paymentId,
+    orderId: order.id,
+    amount: paystackAmount,
+    reference: paymentReference,
+    walletApplied,
+  });
+
+  if (walletApplied > 0) {
+    try {
+      await reserveWalletOrderCredit({
+        orderId: order.id,
+        paymentId,
+        amount: walletApplied,
+      });
+    } catch (error) {
+      await releaseWalletOrderCredit(paymentId).catch(() => undefined);
+      return {
+        success: false,
+        error: error instanceof Error
+          ? error.message
+          : "Could not reserve your Stillgood credit.",
+      };
+    }
+  }
+
+  if (paystackAmount === 0) {
+    try {
+      await completeWalletOrderPayment({
+        orderId: order.id,
+        paymentId,
+        reference: paymentReference,
+        amount: walletApplied,
+      });
+      const paidOrder = await findOrderById(order.id);
+      return {
+        success: true,
+        order: paidOrder || { ...order, status: "awaiting_store_confirmation", paymentReference },
+        checkoutUrl: `${origin}/order/${order.id}?paid=1`,
+      };
+    } catch (error) {
+      await releaseWalletOrderCredit(paymentId).catch(() => undefined);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Could not use your Stillgood credit.",
+      };
+    }
+  }
+
   let checkoutUrl: string;
   try {
     const payment = await initializePaystackTransaction({
       email: customerEmail,
-      amountNaira: order.total,
+      amountNaira: paystackAmount,
       reference: paymentReference,
       callbackUrl: `${origin}/order/${order.id}?paid=1`,
       metadata: { order_id: order.id, payment_id: paymentId },
     });
     checkoutUrl = payment.authorization_url;
   } catch (error) {
+    await releaseWalletOrderCredit(paymentId).catch(() => undefined);
     return {
       success: false,
       error: error instanceof Error

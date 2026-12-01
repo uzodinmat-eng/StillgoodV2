@@ -76,7 +76,7 @@ const REFUND_COLUMNS = `r.id, r.customer_id, c.name as customer_name, r.amount, 
   r.net_amount, r.bank_code, r.bank_name, r.account_number, r.account_name,
   r.resolved_account_name, r.name_match, r.status,
   r.paystack_recipient_code, r.paystack_transfer_code,
-  c.wallet_balance as customer_wallet_balance,
+  greatest(0, c.wallet_balance - c.wallet_reserved_balance) as customer_wallet_balance,
   r.created_at, r.updated_at, r.decided_at`;
 
 // Request-time helper for `requestWalletRefundAction`: validates and records a

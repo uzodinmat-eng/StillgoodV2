@@ -11,6 +11,7 @@ import { AuthModal } from "@/components/AuthModal";
 import { logout } from "@/lib/auth";
 import { getCart } from "@/lib/actions";
 import { getMyBankAccountAction, listBanksAction, saveMyBankAccountAction } from "@/lib/bank-accounts";
+import { requestWalletRefundAction } from "@/lib/refunds";
 import type { PaystackBank } from "@/lib/paystack";
 import { CartSummary, Customer, Order } from "@/lib/types";
 import { formatNaira } from "@/lib/pricing";
@@ -41,8 +42,12 @@ export function AccountView({
   const [banksError, setBanksError] = useState<string | null>(null);
   const [bankCode, setBankCode] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [verifiedBankAccountNumber, setVerifiedBankAccountNumber] = useState("");
   const [bankMsg, setBankMsg] = useState<string | null>(null);
   const [bankError, setBankError] = useState<string | null>(null);
+  const [creditPayoutAmount, setCreditPayoutAmount] = useState("");
+  const [creditPayoutMsg, setCreditPayoutMsg] = useState<string | null>(null);
+  const [creditPayoutError, setCreditPayoutError] = useState<string | null>(null);
   const [savedBank, setSavedBank] = useState<{
     bankCode?: string;
     bankName?: string;
@@ -139,6 +144,37 @@ export function AccountView({
 
   const selectedBank = banks.find((bank) => bank.code === bankCode) || null;
 
+  const handleCreditPayout = (event: React.FormEvent) => {
+    event.preventDefault();
+    setCreditPayoutMsg(null);
+    setCreditPayoutError(null);
+    if (
+      !customer ||
+      !savedBank?.verified ||
+      !savedBank.bankCode ||
+      !savedBank.bankName ||
+      !/^\d{10}$/.test(verifiedBankAccountNumber)
+    ) {
+      setCreditPayoutError("Verify your bank account first.");
+      return;
+    }
+    const amount = Number(creditPayoutAmount);
+    startTransition(async () => {
+      const result = await requestWalletRefundAction({
+        amount,
+        bankCode: savedBank.bankCode as string,
+        bankName: savedBank.bankName as string,
+        accountNumber: verifiedBankAccountNumber,
+      });
+      if (!result.success) {
+        setCreditPayoutError(result.error || "Could not request the payout.");
+        return;
+      }
+      setCreditPayoutAmount("");
+      setCreditPayoutMsg("Payout request sent to Stillgood Admin.");
+    });
+  };
+
   const handleBankSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedBank) {
@@ -165,6 +201,7 @@ export function AccountView({
         resolvedAccountName: result.resolvedName,
         verified: true,
       });
+      setVerifiedBankAccountNumber(bankAccountNumber.trim());
       setBankMsg(`Verified: ${result.resolvedName} ✓ — refunds will use ${selectedBank.name} ${result.maskedAccount}.`);
       setBankAccountNumber("");
       router.refresh();
@@ -246,7 +283,7 @@ export function AccountView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-1">
                 <div className="flex items-center gap-2 text-emerald-700">
                   <Sparkles className="w-4 h-4" />
@@ -272,7 +309,21 @@ export function AccountView({
                   {orders.length}
                 </p>
                 <p className="text-[11px] text-slate-500 font-medium">
-                  Unavailable items are refunded manually to your verified bank account.
+                  Your orders and pickup adjustments.
+                </p>
+              </div>
+              <div className="bg-amber-50 rounded-2xl border border-amber-200 p-5 space-y-1">
+                <div className="flex items-center gap-2 text-amber-800">
+                  <Landmark className="w-4 h-4" />
+                  <span className="text-[11px] font-black uppercase tracking-wider">
+                    Stillgood credit
+                  </span>
+                </div>
+                <p className="text-2xl font-black text-amber-950">
+                  {formatNaira(customer.walletBalance)}
+                </p>
+                <p className="text-[11px] text-amber-800 font-medium">
+                  Reuse it at checkout or request a bank payout.
                 </p>
               </div>
             </div>
@@ -282,7 +333,7 @@ export function AccountView({
                 Refund bank account
               </h2>
               <p className="text-[11px] text-slate-500 font-medium">
-                Required before checkout. Unavailable items are refunded manually to this verified account after pickup is finalized.
+                Verify an account if you want to request your Stillgood credit as a bank payout. You can spend credit at checkout without setting up a bank account.
               </p>
               {savedBank?.verified && (
                 <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
@@ -340,6 +391,42 @@ export function AccountView({
                     {isPending ? "Verifying…" : "Verify and save account"}
                   </button>
                 </div>
+              </form>
+            </section>
+
+            <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+              <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                Request a credit payout
+              </h2>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Admin reviews payout requests. A ₦100 processing fee is deducted from the requested amount.
+              </p>
+              {creditPayoutMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                  {creditPayoutMsg}
+                </div>
+              )}
+              {creditPayoutError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                  {creditPayoutError}
+                </div>
+              )}
+              <form onSubmit={handleCreditPayout} className="flex flex-col sm:flex-row gap-3">
+                <input
+                  required
+                  inputMode="numeric"
+                  value={creditPayoutAmount}
+                  onChange={(event) => setCreditPayoutAmount(event.target.value.replace(/\D/g, ""))}
+                  placeholder="Amount"
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-800 focus:border-emerald-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={isPending || !customer.walletBalance}
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-60"
+                >
+                  Request payout
+                </button>
               </form>
             </section>
 

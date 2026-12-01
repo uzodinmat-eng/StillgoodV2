@@ -1,7 +1,7 @@
 ﻿import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { findOrderByPaymentReference } from "@/lib/db/orders";
-import { markPaystackPaymentSuccessful } from "@/lib/db/payments";
+import { markPaystackPaymentFailed, markPaystackPaymentSuccessful } from "@/lib/db/payments";
 import { settleStoreWithdrawalFromPaystack } from "@/lib/db/stores";
 import { verifyPaystackWebhook } from "@/lib/paystack";
 
@@ -66,6 +66,12 @@ export async function POST(request: Request) {
         // ignore — payment already recorded; basket cleanup is best effort
       }
     }
+  }
+  if (
+    reference &&
+    (event.event === "charge.failed" || event.event === "charge.abandoned")
+  ) {
+    await markPaystackPaymentFailed(reference);
   }
   return NextResponse.json({ received: true });
 }

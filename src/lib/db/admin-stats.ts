@@ -120,7 +120,7 @@ export async function getAdminStats(
 ): Promise<AdminStats> {
   // Customer wallet balances are global (not scoped to store/area/date).
   const walletRow = await queryOne<{ total: number | string }>(
-    `select coalesce(sum(wallet_balance), 0)::int as total from public.customers`
+    `select coalesce(sum(greatest(0, wallet_balance - wallet_reserved_balance)), 0)::int as total from public.customers`
   );
 
   const orderFilter = orderWhere(filters, "o");

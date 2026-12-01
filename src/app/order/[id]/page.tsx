@@ -306,7 +306,7 @@ export default function OrderConfirmationPage() {
                       }`}
                     >
                       {item.fulfillmentStatus === "unavailable"
-                        ? "Cancelled · Refund pending admin payment"
+                        ? "Unavailable · Credit added to your Stillgood account"
                         : item.fulfillmentStatus === "picked_up"
                           ? "Picked up"
                           : item.fulfillmentStatus === "available"

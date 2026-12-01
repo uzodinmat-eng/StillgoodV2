@@ -555,7 +555,7 @@ export function AdminView({
     });
   };
 
-  // Refunds tab: unavailable items queued after valid pickup PIN; admin pays manually.
+  // Legacy refund tab: new signed-in orders receive wallet credit automatically.
   const [refundMsg, setRefundMsg] = useState<string | null>(null);
   const [refundError, setRefundError] = useState<string | null>(null);
   const [refundBusyId, setRefundBusyId] = useState<string | null>(null);
@@ -1298,7 +1298,7 @@ export function AdminView({
                 Item refunds ({pendingRefunds.length} pending)
               </h2>
               <p className="text-xs text-slate-500">
-                Only unavailable items are listed. Refund sends Paystack the amount of that item, not the rest of the original transfer. Paystack returns it to the account that paid.
+                Legacy unavailable items are listed here for manual handling. New signed-in orders receive the unavailable item amount as Stillgood credit automatically, so they do not create a Paystack refund.
               </p>
               {refundMsg && (
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
