@@ -1,4 +1,5 @@
 import { execute, queryOne } from "./client";
+import { notifyStoresOfPaidOrder } from "../store-alerts";
 
 export async function createOrderPayment(input: {
   id: string;
@@ -29,7 +30,16 @@ export async function markPaystackPaymentSuccessful(reference: string, amountNai
   );
   if (!payment) return false;
   if (payment.status === "success") return true;
+  const paid = await queryOne<{ order_id: string }>(
+    `select order_id from public.order_payments where id = $1`,
+    [payment.id]
+  );
   await execute(`select public.settle_paystack_order_payment($1, $2)`, [reference, amountNaira]);
+  if (paid?.order_id) {
+    await notifyStoresOfPaidOrder(paid.order_id).catch((error) => {
+      console.error("Store alert failed", error instanceof Error ? error.message : error);
+    });
+  }
   return true;
 }
 
@@ -69,6 +79,9 @@ export async function completeWalletOrderPayment(input: {
     input.reference,
     input.amount,
   ]);
+  await notifyStoresOfPaidOrder(input.orderId).catch((error) => {
+    console.error("Store alert failed", error instanceof Error ? error.message : error);
+  });
 }
 
 export async function releaseWalletOrderCredit(paymentId: string): Promise<void> {
